@@ -185,7 +185,7 @@ export default function SmartDesk({ user, onLogout }) {
       let totalAssigned = 0
       for (const c of courses) {
         const res = await apiPost('/training/assign', { course_id: c.id, all_employees: true, due_days: 14 })
-        totalAssigned += (res?.assignments_created || 0)
+        totalAssigned += (res?.assignments_created !== undefined ? res.assignments_created : (res?.data?.assignments_created || 0))
       }
       alert(`Auto-assignment complete! Created ${totalAssigned} training assignment(s).`)
       loadData()
@@ -552,7 +552,7 @@ export default function SmartDesk({ user, onLogout }) {
 
   // Compliance Tracker View Component
   const renderComplianceTracker = () => {
-    const rawMatrix = complianceData?.matrix || []
+    const rawMatrix = complianceData?.matrix || complianceData?.data?.matrix || (Array.isArray(complianceData) ? complianceData : [])
 
     const filteredMatrix = rawMatrix.filter((item) => {
       const matchesEmp = complianceEmpFilter === 'ALL' || item.employee_code === complianceEmpFilter
