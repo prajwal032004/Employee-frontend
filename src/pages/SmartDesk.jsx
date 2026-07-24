@@ -91,6 +91,7 @@ export default function SmartDesk({ user, onLogout }) {
     designation: '',
     department: '',
     location: '',
+    date_of_joining: '',
     status: 'Active'
   })
   const [savingEmp, setSavingEmp] = useState(false)
@@ -321,7 +322,7 @@ export default function SmartDesk({ user, onLogout }) {
       const res = await apiPost('/employees', empForm)
       alert('Employee created successfully!')
       setAddEmpModal(false)
-      setEmpForm({ employee_code: '', name: '', email: '', phone: '', designation: '', department: '', location: '', status: 'Active' })
+      setEmpForm({ employee_code: '', name: '', email: '', phone: '', designation: '', department: '', location: '', date_of_joining: '', status: 'Active' })
       if (res?.credentials || res?.data?.credentials) {
         setActiveCreds(res?.credentials || res?.data?.credentials)
         setCredsModal(true)
@@ -336,7 +337,7 @@ export default function SmartDesk({ user, onLogout }) {
 
   // Bulk CSV / Excel Upload Handler
   const downloadCsvTemplate = () => {
-    const csvContent = "data:text/csv;charset=utf-8,employee_code,name,email,department,designation,phone,location\nEMP20260010,John Smith,john.smith@company.com,Software Development,Senior Developer,9876543210,New York\nEMP20260011,Sarah Connor,sarah.connor@company.com,Cyber Security,Security Analyst,9876543211,San Francisco"
+    const csvContent = "data:text/csv;charset=utf-8,employee_code,name,email,phone,designation,department,location,date_of_joining,status\nEMP1012,Amit Kulkarni,amit.kulkarni@company.com,9876543221,System Administrator,IT Infrastructure,Bengaluru,2025-05-09,Active\nEMP1013,Priya Menon,priya.menon@company.com,9876543222,Senior Software Engineer,Software Development,Bengaluru,2025-06-01,Active"
     const encodedUri = encodeURI(csvContent)
     const link = document.createElement("a")
     link.setAttribute("href", encodedUri)
@@ -1034,22 +1035,35 @@ export default function SmartDesk({ user, onLogout }) {
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5, textAlign: 'left' }}>
                     <thead>
                       <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontWeight: 700, fontSize: 12, textTransform: 'uppercase' }}>
-                        <th style={{ padding: '14px 20px' }}>Employee Code</th>
-                        <th style={{ padding: '14px 20px' }}>Name & Email</th>
-                        <th style={{ padding: '14px 20px' }}>Department</th>
-                        <th style={{ padding: '14px 20px' }}>Credentials Action</th>
+                        <th style={{ padding: '14px 18px' }}>Employee Code</th>
+                        <th style={{ padding: '14px 18px' }}>Name & Email</th>
+                        <th style={{ padding: '14px 18px' }}>Designation / Dept</th>
+                        <th style={{ padding: '14px 18px' }}>Location</th>
+                        <th style={{ padding: '14px 18px' }}>DOJ</th>
+                        <th style={{ padding: '14px 18px' }}>Status</th>
+                        <th style={{ padding: '14px 18px' }}>Credentials Action</th>
                       </tr>
                     </thead>
                     <tbody>
                       {employees.map((emp) => (
                         <tr key={emp.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                          <td style={{ padding: '14px 20px', fontWeight: 700, color: '#0f172a' }}>{emp.employee_code}</td>
-                          <td style={{ padding: '14px 20px' }}>
+                          <td style={{ padding: '14px 18px', fontWeight: 700, color: '#0f172a' }}>{emp.employee_code}</td>
+                          <td style={{ padding: '14px 18px' }}>
                             <div style={{ fontWeight: 600, color: '#0f172a' }}>{emp.name}</div>
-                            <div style={{ fontSize: 11, color: '#64748b' }}>{emp.email}</div>
+                            <div style={{ fontSize: 11, color: '#64748b' }}>{emp.email} {emp.phone ? `• ${emp.phone}` : ''}</div>
                           </td>
-                          <td style={{ padding: '14px 20px', color: '#64748b' }}>{emp.department || emp.designation || '—'}</td>
-                          <td style={{ padding: '14px 20px' }}>
+                          <td style={{ padding: '14px 18px' }}>
+                            <div style={{ fontWeight: 600, color: '#334155', fontSize: 13 }}>{emp.designation || '—'}</div>
+                            <div style={{ fontSize: 11, color: '#64748b' }}>{emp.department || 'Unassigned'}</div>
+                          </td>
+                          <td style={{ padding: '14px 18px', color: '#64748b', fontSize: 13 }}>{emp.location || '—'}</td>
+                          <td style={{ padding: '14px 18px', color: '#64748b', fontSize: 12.5 }}>{emp.date_of_joining || '—'}</td>
+                          <td style={{ padding: '14px 18px' }}>
+                            <span className={`badge ${emp.status === 'Active' ? 'badge-green' : 'badge-amber'}`} style={{ fontSize: 11 }}>
+                              {emp.status || 'Active'}
+                            </span>
+                          </td>
+                          <td style={{ padding: '14px 18px' }}>
                             <button
                               className="btn-secondary"
                               style={{ padding: '6px 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
@@ -1375,55 +1389,115 @@ export default function SmartDesk({ user, onLogout }) {
             </div>
 
             <form onSubmit={handleSaveEmployee} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div>
-                <label style={{ fontWeight: 600, fontSize: 13, display: 'block', marginBottom: 6 }}>Employee Code</label>
-                <input
-                  type="text"
-                  className="input"
-                  placeholder="e.g. EMP20260007"
-                  value={empForm.employee_code}
-                  onChange={(e) => setEmpForm({ ...empForm, employee_code: e.target.value })}
-                  required
-                />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div>
+                  <label style={{ fontWeight: 600, fontSize: 13, display: 'block', marginBottom: 6 }}>Employee Code *</label>
+                  <input
+                    type="text"
+                    className="input"
+                    placeholder="e.g. EMP1012"
+                    value={empForm.employee_code}
+                    onChange={(e) => setEmpForm({ ...empForm, employee_code: e.target.value })}
+                    required
+                  />
+                </div>
+                <div>
+                  <label style={{ fontWeight: 600, fontSize: 13, display: 'block', marginBottom: 6 }}>Full Name *</label>
+                  <input
+                    type="text"
+                    className="input"
+                    placeholder="Amit Kulkarni"
+                    value={empForm.name}
+                    onChange={(e) => setEmpForm({ ...empForm, name: e.target.value })}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div>
+                  <label style={{ fontWeight: 600, fontSize: 13, display: 'block', marginBottom: 6 }}>Email Address *</label>
+                  <input
+                    type="email"
+                    className="input"
+                    placeholder="amit.kulkarni@company.com"
+                    value={empForm.email}
+                    onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })}
+                    required
+                  />
+                </div>
+                <div>
+                  <label style={{ fontWeight: 600, fontSize: 13, display: 'block', marginBottom: 6 }}>Phone Number</label>
+                  <input
+                    type="text"
+                    className="input"
+                    placeholder="e.g. 9876543221"
+                    value={empForm.phone}
+                    onChange={(e) => setEmpForm({ ...empForm, phone: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div>
+                  <label style={{ fontWeight: 600, fontSize: 13, display: 'block', marginBottom: 6 }}>Designation</label>
+                  <input
+                    type="text"
+                    className="input"
+                    placeholder="System Administrator"
+                    value={empForm.designation}
+                    onChange={(e) => setEmpForm({ ...empForm, designation: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontWeight: 600, fontSize: 13, display: 'block', marginBottom: 6 }}>Department</label>
+                  <input
+                    type="text"
+                    className="input"
+                    placeholder="IT Infrastructure"
+                    value={empForm.department}
+                    onChange={(e) => setEmpForm({ ...empForm, department: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div>
+                  <label style={{ fontWeight: 600, fontSize: 13, display: 'block', marginBottom: 6 }}>Location</label>
+                  <input
+                    type="text"
+                    className="input"
+                    placeholder="Bengaluru"
+                    value={empForm.location}
+                    onChange={(e) => setEmpForm({ ...empForm, location: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontWeight: 600, fontSize: 13, display: 'block', marginBottom: 6 }}>Date of Joining (DOJ)</label>
+                  <input
+                    type="date"
+                    className="input"
+                    value={empForm.date_of_joining}
+                    onChange={(e) => setEmpForm({ ...empForm, date_of_joining: e.target.value })}
+                  />
+                </div>
               </div>
 
               <div>
-                <label style={{ fontWeight: 600, fontSize: 13, display: 'block', marginBottom: 6 }}>Full Name</label>
-                <input
-                  type="text"
+                <label style={{ fontWeight: 600, fontSize: 13, display: 'block', marginBottom: 6 }}>Employment Status</label>
+                <select
                   className="input"
-                  placeholder="John Doe"
-                  value={empForm.name}
-                  onChange={(e) => setEmpForm({ ...empForm, name: e.target.value })}
-                  required
-                />
-              </div>
-
-              <div>
-                <label style={{ fontWeight: 600, fontSize: 13, display: 'block', marginBottom: 6 }}>Email Address</label>
-                <input
-                  type="email"
-                  className="input"
-                  placeholder="john.doe@company.com"
-                  value={empForm.email}
-                  onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })}
-                  required
-                />
-              </div>
-
-              <div>
-                <label style={{ fontWeight: 600, fontSize: 13, display: 'block', marginBottom: 6 }}>Department</label>
-                <input
-                  type="text"
-                  className="input"
-                  placeholder="Engineering / Sales"
-                  value={empForm.department}
-                  onChange={(e) => setEmpForm({ ...empForm, department: e.target.value })}
-                />
+                  value={empForm.status}
+                  onChange={(e) => setEmpForm({ ...empForm, status: e.target.value })}
+                >
+                  <option value="Active">Active</option>
+                  <option value="On Leave">On Leave</option>
+                  <option value="Inactive">Inactive</option>
+                </select>
               </div>
 
               <button type="submit" className="btn-primary" disabled={savingEmp} style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
-                {savingEmp ? 'Saving...' : 'Create Employee Record'}
+                {savingEmp ? 'Saving Record...' : 'Create Employee Record & Generate Credentials'}
               </button>
             </form>
           </div>
