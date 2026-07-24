@@ -35,6 +35,13 @@ export default function SmartDesk({ user, onLogout }) {
   const [proctoredMode, setProctoredMode] = useState(false)
   const [examQuestions, setExamQuestions] = useState([])
 
+  // Mock Test Practice State for Employee
+  const [mockModal, setMockModal] = useState(false)
+  const [mockQuestions, setMockQuestions] = useState([])
+  const [mockAnswers, setMockAnswers] = useState({})
+  const [mockResult, setMockResult] = useState(null)
+  const [submittingMock, setSubmittingMock] = useState(false)
+
   // Admin Course Creator State
   const [courseModal, setCourseModal] = useState(false)
   const [editCourseId, setEditCourseId] = useState(null)
@@ -445,11 +452,52 @@ export default function SmartDesk({ user, onLogout }) {
     loadComments(courseId)
   }
 
-  // Launch Proctored Exam (85% Gated)
+  // Launch Practice Mock Test (85% Video Gated)
+  const openMockModal = async (assignment) => {
+    const currentP = watchPercent[assignment.id] || (assignment.status === 'Completed' ? 100 : 0)
+    if (currentP < 85 && assignment.status !== 'Completed' && assignment.status !== 'Passed') {
+      return alert(`🔒 Practice Test Locked: You must watch at least 85% of the video before taking the mock test. (Current: ${Math.round(currentP)}%)`)
+    }
+    setSelectedAssignment(assignment)
+    setMockAnswers({})
+    setMockResult(null)
+    try {
+      const res = await apiGet(`/training/mock-exam/${assignment.id}`)
+      setMockQuestions(res.questions || [])
+      setMockModal(true)
+    } catch (err) {
+      alert('Failed to load practice test questions: ' + err.message)
+    }
+  }
+
+  const handleMockSubmit = async () => {
+    if (!selectedAssignment) return
+    setSubmittingMock(true)
+    try {
+      const res = await apiPost(`/training/mock-exam/${selectedAssignment.id}/submit`, { answers: mockAnswers })
+      setMockResult(res)
+      if (res.passed) {
+        alert(`🎉 Mock Test Passed! Score: ${res.score}%\nThe Actual Proctored Exam is now UNLOCKED!`)
+      } else {
+        alert(`⚠️ Score: ${res.score}% (Required pass mark: ${res.pass_mark}%).\nReview the correct answers below and try again to unlock the final exam.`)
+      }
+      loadData()
+    } catch (err) {
+      alert('Mock test submission error: ' + err.message)
+    } finally {
+      setSubmittingMock(false)
+    }
+  }
+
+  // Launch Proctored Final Exam (Gated by 85% Video Watch & Mock Test Pass)
   const startExam = async (assignment) => {
     const currentP = watchPercent[assignment.id] || (assignment.status === 'Completed' ? 100 : 0)
     if (currentP < 85 && assignment.status !== 'Completed' && assignment.status !== 'Passed') {
       return alert(`🔒 Exam Locked: You must watch at least 85% of the video before entering the proctored exam. (Current: ${Math.round(currentP)}%)`)
+    }
+    const isMockPassed = assignment.mock_passed || assignment.status === 'Completed' || assignment.status === 'Passed'
+    if (!isMockPassed) {
+      return alert(`🔒 Exam Locked: You must complete and pass the Mock Practice Test before entering the final proctored exam!`)
     }
     setSelectedAssignment(assignment)
     try {
@@ -649,7 +697,8 @@ export default function SmartDesk({ user, onLogout }) {
                         <tr style={{ background: '#f1f5f9', color: '#475569', fontWeight: 700, fontSize: 11.5, textTransform: 'uppercase' }}>
                           <th style={{ padding: '10px 16px' }}>Assigned Course</th>
                           <th style={{ padding: '10px 16px' }}>Due Date</th>
-                          <th style={{ padding: '10px 16px' }}>Status</th>
+                          <th style={{ padding: '10px 16px' }}>Mock Test</th>
+                          <th style={{ padding: '10px 16px' }}>Exam Status</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -657,6 +706,11 @@ export default function SmartDesk({ user, onLogout }) {
                           <tr key={asg.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
                             <td style={{ padding: '12px 16px', fontWeight: 600, color: '#0f172a' }}>{asg.course_title}</td>
                             <td style={{ padding: '12px 16px', color: '#64748b' }}>{asg.due_date || '—'}</td>
+                            <td style={{ padding: '12px 16px' }}>
+                              <span className={`badge ${asg.mock_passed ? 'badge-green' : 'badge-amber'}`}>
+                                {asg.mock_passed ? 'Mock Passed ✓' : 'Mock Pending'}
+                              </span>
+                            </td>
                             <td style={{ padding: '12px 16px' }}>
                               <span className={`badge ${asg.status === 'Completed' || asg.status === 'Passed' ? 'badge-green' : 'badge-amber'}`}>
                                 {asg.status}
@@ -680,7 +734,8 @@ export default function SmartDesk({ user, onLogout }) {
                   <th style={{ padding: '14px 20px' }}>Employee</th>
                   <th style={{ padding: '14px 20px' }}>Assigned Course</th>
                   <th style={{ padding: '14px 20px' }}>Due Date</th>
-                  <th style={{ padding: '14px 20px' }}>Status</th>
+                  <th style={{ padding: '14px 20px' }}>Mock Test</th>
+                  <th style={{ padding: '14px 20px' }}>Exam Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -692,6 +747,11 @@ export default function SmartDesk({ user, onLogout }) {
                     </td>
                     <td style={{ padding: '14px 20px' }}>{row.course_title}</td>
                     <td style={{ padding: '14px 20px', color: '#64748b' }}>{row.due_date || '—'}</td>
+                    <td style={{ padding: '14px 20px' }}>
+                      <span className={`badge ${row.mock_passed ? 'badge-green' : 'badge-amber'}`}>
+                        {row.mock_passed ? 'Mock Passed ✓' : 'Mock Pending'}
+                      </span>
+                    </td>
                     <td style={{ padding: '14px 20px' }}>
                       <span className={`badge ${row.status === 'Completed' || row.status === 'Passed' ? 'badge-green' : 'badge-amber'}`}>
                         {row.status}
@@ -1072,49 +1132,84 @@ export default function SmartDesk({ user, onLogout }) {
                                 {t.description || 'Watch the training module video and take the proctored test to complete this requirement.'}
                               </p>
 
-                              {/* Progress Bar */}
-                              <div style={{ marginTop: 12, background: '#f1f5f9', borderRadius: 6, padding: '10px 14px', border: '1px solid #e2e8f0' }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
-                                  <span style={{ color: '#475569' }}>Video Watch Progress</span>
-                                  <span style={{ color: isUnlocked ? '#16a34a' : '#d97706' }}>{Math.round(wp)}% (85% required to unlock exam)</span>
+                              {/* 3-Step Course Pipeline Badges */}
+                              <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                <div style={{ fontSize: 11.5, padding: '4px 10px', borderRadius: 6, background: isUnlocked ? '#f0fdf4' : '#fffbe5', color: isUnlocked ? '#166534' : '#b45309', border: `1px solid ${isUnlocked ? '#bbf7d0' : '#fde68a'}`, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
+                                  <Video size={13} /> Step 1: Video {isUnlocked ? '✓ Passed' : `(${Math.round(wp)}%)`}
                                 </div>
-                                <div style={{ height: 8, background: '#cbd5e1', borderRadius: 4, overflow: 'hidden' }}>
+                                <div style={{ fontSize: 11.5, padding: '4px 10px', borderRadius: 6, background: (t.mock_passed || isDone) ? '#f0fdf4' : (isUnlocked ? '#f3e8ff' : '#f1f5f9'), color: (t.mock_passed || isDone) ? '#166534' : (isUnlocked ? '#6b21a8' : '#64748b'), border: `1px solid ${(t.mock_passed || isDone) ? '#bbf7d0' : (isUnlocked ? '#d8b4fe' : '#e2e8f0')}`, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
+                                  <FileText size={13} /> Step 2: Mock Test {(t.mock_passed || isDone) ? '✓ Passed' : (isUnlocked ? 'Ready' : '🔒 Locked')}
+                                </div>
+                                <div style={{ fontSize: 11.5, padding: '4px 10px', borderRadius: 6, background: isDone ? '#f0fdf4' : ((t.mock_passed) ? '#eff6ff' : '#f1f5f9'), color: isDone ? '#166534' : ((t.mock_passed) ? '#1d4ed8' : '#64748b'), border: `1px solid ${isDone ? '#bbf7d0' : ((t.mock_passed) ? '#bfdbfe' : '#e2e8f0')}`, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
+                                  <Shield size={13} /> Step 3: Final Exam {isDone ? '✓ Completed' : ((t.mock_passed) ? 'Ready' : '🔒 Locked')}
+                                </div>
+                              </div>
+
+                              {/* Video Watch Progress Bar */}
+                              <div style={{ marginTop: 10, background: '#f1f5f9', borderRadius: 6, padding: '8px 12px', border: '1px solid #e2e8f0' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 600, marginBottom: 4 }}>
+                                  <span style={{ color: '#475569' }}>Video Watch Progress</span>
+                                  <span style={{ color: isUnlocked ? '#16a34a' : '#d97706' }}>{Math.round(wp)}% (85% required)</span>
+                                </div>
+                                <div style={{ height: 6, background: '#cbd5e1', borderRadius: 3, overflow: 'hidden' }}>
                                   <div style={{ height: '100%', width: `${Math.min(100, wp)}%`, background: isUnlocked ? 'linear-gradient(90deg, #10b981 0%, #059669 100%)' : 'linear-gradient(90deg, #f59e0b 0%, #d97706 100%)', transition: 'width 0.3s ease' }} />
                                 </div>
                               </div>
                             </div>
 
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 170 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 190 }}>
                               {t.video_url && (
                                 <button
                                   className="btn-secondary"
                                   onClick={() => openVideoModal(t)}
-                                  style={{ padding: '8px 14px', fontSize: 13, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                                  style={{ padding: '8px 14px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                                 >
-                                  <Video size={16} color="#c5307b" />
-                                  <span>Watch Course Video</span>
+                                  <Video size={15} color="#c5307b" />
+                                  <span>1. Watch Video</span>
                                 </button>
                               )}
 
                               {!isDone ? (
-                                <button
-                                  className="btn-primary"
-                                  onClick={() => startExam(t)}
-                                  style={{
-                                    padding: '8px 14px',
-                                    fontSize: 13,
-                                    justifyContent: 'center',
-                                    opacity: isUnlocked ? 1 : 0.6,
-                                    cursor: isUnlocked ? 'pointer' : 'not-allowed',
-                                    background: isUnlocked ? 'linear-gradient(135deg, #c5307b 0%, #9333ea 100%)' : '#94a3b8'
-                                  }}
-                                >
-                                  {isUnlocked ? <Play size={16} /> : <Lock size={16} />}
-                                  <span>{isUnlocked ? 'Enter Exam' : `Locked (Requires 85% Video)`}</span>
-                                </button>
+                                <>
+                                  <button
+                                    className="btn-secondary"
+                                    onClick={() => openMockModal(t)}
+                                    style={{
+                                      padding: '8px 14px',
+                                      fontSize: 12.5,
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      gap: 6,
+                                      borderColor: (t.mock_passed) ? '#22c55e' : (isUnlocked ? '#9333ea' : '#cbd5e1'),
+                                      color: (t.mock_passed) ? '#166534' : (isUnlocked ? '#7c3aed' : '#94a3b8'),
+                                      background: (t.mock_passed) ? '#f0fdf4' : (isUnlocked ? '#f3e8ff' : '#f8fafc'),
+                                      fontWeight: 600
+                                    }}
+                                  >
+                                    <FileText size={15} />
+                                    <span>{t.mock_passed ? '2. Mock Test Passed ✓' : (isUnlocked ? '2. Take Mock Test' : '2. Mock Test (Locked)')}</span>
+                                  </button>
+
+                                  <button
+                                    className="btn-primary"
+                                    onClick={() => startExam(t)}
+                                    style={{
+                                      padding: '8px 14px',
+                                      fontSize: 12.5,
+                                      justifyContent: 'center',
+                                      opacity: (isUnlocked && t.mock_passed) ? 1 : 0.65,
+                                      cursor: (isUnlocked && t.mock_passed) ? 'pointer' : 'not-allowed',
+                                      background: (isUnlocked && t.mock_passed) ? 'linear-gradient(135deg, #c5307b 0%, #9333ea 100%)' : '#94a3b8'
+                                    }}
+                                  >
+                                    {(isUnlocked && t.mock_passed) ? <Play size={15} /> : <Lock size={15} />}
+                                    <span>{(isUnlocked && t.mock_passed) ? '3. Enter Final Exam' : (isUnlocked ? '3. Final Exam (Pass Mock First)' : '3. Final Exam (Locked)')}</span>
+                                  </button>
+                                </>
                               ) : (
-                                <button className="btn-secondary" disabled style={{ opacity: 0.75, justifyContent: 'center', padding: '8px 14px', fontSize: 12.5 }}>
-                                  <Check size={16} /> Exam Passed & Completed
+                                <button className="btn-secondary" disabled style={{ opacity: 0.8, justifyContent: 'center', padding: '8px 14px', fontSize: 12, color: '#15803d', borderColor: '#86efac', background: '#f0fdf4', fontWeight: 700 }}>
+                                  <Check size={15} /> Exam Passed & Completed
                                 </button>
                               )}
                             </div>
@@ -1790,6 +1885,196 @@ export default function SmartDesk({ user, onLogout }) {
 
             <div style={{ fontSize: 13, color: '#475569' }}>
               <strong>Description:</strong> {adminPreviewCourse.description || 'No description provided.'}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mock Test Practice Modal */}
+      {mockModal && selectedAssignment && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20 }}>
+          <div className="card" style={{ maxWidth: 780, width: '100%', maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: 24, overflow: 'hidden', background: '#ffffff', borderRadius: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, paddingBottom: 12, borderBottom: '1px solid #e2e8f0' }}>
+              <div>
+                <span style={{ fontSize: 11, fontWeight: 800, color: '#7c3aed', background: '#f3e8ff', padding: '3px 10px', borderRadius: 20, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                  Step 2: Practice Mock Test
+                </span>
+                <h3 style={{ margin: '6px 0 0 0', fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
+                  {selectedAssignment.course_title}
+                </h3>
+              </div>
+              <button onClick={() => setMockModal(false)} style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 4 }}>
+                <X size={22} color="#64748b" />
+              </button>
+            </div>
+
+            {mockResult && (
+              <div style={{
+                background: mockResult.passed ? '#f0fdf4' : '#fff1f2',
+                border: `1px solid ${mockResult.passed ? '#bbf7d0' : '#fecdd3'}`,
+                borderRadius: 12,
+                padding: 16,
+                marginBottom: 16,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 12
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  {mockResult.passed ? <CheckCircle2 size={28} color="#16a34a" /> : <AlertCircle size={28} color="#e11d48" />}
+                  <div>
+                    <strong style={{ fontSize: 16, color: mockResult.passed ? '#166534' : '#9f1239', display: 'block' }}>
+                      {mockResult.passed ? 'Mock Test Passed! 🎉' : 'Mock Test Not Passed'}
+                    </strong>
+                    <div style={{ fontSize: 13, color: mockResult.passed ? '#15803d' : '#be123c', marginTop: 2 }}>
+                      Your Score: <strong>{mockResult.score}%</strong> (Required: {mockResult.pass_mark}%)
+                    </div>
+                  </div>
+                </div>
+
+                {mockResult.passed ? (
+                  <button
+                    className="btn-primary"
+                    onClick={() => {
+                      setMockModal(false)
+                      startExam(selectedAssignment)
+                    }}
+                    style={{ padding: '9px 18px', fontSize: 13, background: 'linear-gradient(135deg, #c5307b 0%, #9333ea 100%)', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  >
+                    <Play size={16} /> Proceed to Final Proctored Exam
+                  </button>
+                ) : (
+                  <button
+                    className="btn-secondary"
+                    onClick={() => {
+                      setMockAnswers({})
+                      setMockResult(null)
+                    }}
+                    style={{ padding: '8px 16px', fontSize: 13, color: '#be123c', borderColor: '#fecdd3', background: '#ffffff' }}
+                  >
+                    Retake Mock Test
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div style={{ flex: 1, overflowY: 'auto', paddingRight: 6, display: 'flex', flexDirection: 'column', gap: 20 }}>
+              <div style={{ fontSize: 13, color: '#475569', background: '#f8fafc', padding: 14, borderRadius: 10, border: '1px solid #e2e8f0', lineHeight: 1.5 }}>
+                💡 <strong>Mock Test Instructions:</strong> Select the correct answer for each question below. You can submit and review your results instantly. You must achieve at least <strong>{selectedAssignment.pass_mark || 70}%</strong> to unlock the final proctored exam.
+              </div>
+
+              {mockQuestions.map((q, idx) => {
+                const qId = String(q.id)
+                const userAns = mockAnswers[qId]
+                const correctOpt = mockResult?.correct_answers?.[qId]
+                const isCorrect = mockResult && Number(userAns) === Number(correctOpt)
+                const isWrong = mockResult && userAns !== undefined && Number(userAns) !== Number(correctOpt)
+
+                return (
+                  <div
+                    key={q.id || idx}
+                    style={{
+                      background: '#ffffff',
+                      border: `1px solid ${isCorrect ? '#86efac' : isWrong ? '#fda4af' : '#e2e8f0'}`,
+                      borderRadius: 12,
+                      padding: 18,
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14, gap: 10 }}>
+                      <h4 style={{ margin: 0, fontSize: 14.5, fontWeight: 700, color: '#0f172a', lineHeight: 1.4 }}>
+                        {idx + 1}. {q.question_text}
+                      </h4>
+                      {mockResult && (
+                        <span className={`badge ${isCorrect ? 'badge-green' : 'badge-amber'}`} style={{ fontSize: 11.5, padding: '3px 8px' }}>
+                          {isCorrect ? 'Correct ✓' : 'Incorrect ✗'}
+                        </span>
+                      )}
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      {['option_a', 'option_b', 'option_c', 'option_d'].map((optKey, optIdx) => {
+                        const optText = q[optKey]
+                        if (!optText) return null
+                        const isSelected = Number(userAns) === optIdx
+                        const isThisCorrect = mockResult && Number(correctOpt) === optIdx
+
+                        let optBg = '#f8fafc'
+                        let optBorder = '#e2e8f0'
+                        if (isSelected) {
+                          optBg = '#f3e8ff'
+                          optBorder = '#c5307b'
+                        }
+                        if (mockResult) {
+                          if (isThisCorrect) {
+                            optBg = '#dcfce7'
+                            optBorder = '#22c55e'
+                          } else if (isSelected && !isThisCorrect) {
+                            optBg = '#ffe4e6'
+                            optBorder = '#f43f5e'
+                          }
+                        }
+
+                        return (
+                          <label
+                            key={optIdx}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 12,
+                              padding: '12px 16px',
+                              borderRadius: 10,
+                              background: optBg,
+                              border: `1.5px solid ${optBorder}`,
+                              cursor: mockResult ? 'default' : 'pointer',
+                              fontSize: 13.5,
+                              color: '#334155',
+                              fontWeight: isSelected || isThisCorrect ? 600 : 400,
+                              transition: 'all 0.15s ease'
+                            }}
+                          >
+                            <input
+                              type="radio"
+                              name={`mock_q_${qId}`}
+                              checked={isSelected}
+                              disabled={!!mockResult}
+                              onChange={() => setMockAnswers({ ...mockAnswers, [qId]: optIdx })}
+                              style={{ width: 16, height: 16, accentColor: '#c5307b' }}
+                            />
+                            <span style={{ flex: 1 }}>{['A', 'B', 'C', 'D'][optIdx]}. {optText}</span>
+                            {isThisCorrect && mockResult && (
+                              <span style={{ fontSize: 12, fontWeight: 700, color: '#15803d', background: '#bbf7d0', padding: '2px 8px', borderRadius: 4 }}>
+                                Correct Answer ✓
+                              </span>
+                            )}
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <button className="btn-secondary" onClick={() => setMockModal(false)} style={{ padding: '8px 16px', fontSize: 13 }}>
+                Close
+              </button>
+              {!mockResult ? (
+                <button
+                  className="btn-primary"
+                  onClick={handleMockSubmit}
+                  disabled={submittingMock || Object.keys(mockAnswers).length === 0}
+                  style={{ padding: '9px 22px', fontSize: 13.5, background: 'linear-gradient(135deg, #7c3aed 0%, #9333ea 100%)' }}
+                >
+                  {submittingMock ? 'Submitting Mock...' : 'Submit & Grade Mock Test'}
+                </button>
+              ) : (
+                <button className="btn-secondary" onClick={() => setMockModal(false)} style={{ padding: '8px 18px', fontSize: 13 }}>
+                  Done Reviewing
+                </button>
+              )}
             </div>
           </div>
         </div>
