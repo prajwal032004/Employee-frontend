@@ -44,10 +44,16 @@ export async function apiFetch(path, options = {}) {
     throw new Error('Backend API server unreachable (http://localhost:5000). Please verify Flask backend is active.')
   }
 
-  const json = await res.json().catch(() => ({}))
+  const rawText = await res.text().catch(() => '')
+  let json = {}
+  try {
+    json = rawText ? JSON.parse(rawText) : {}
+  } catch (e) {
+    json = {}
+  }
 
   if (!res.ok) {
-    throw new Error(json.message || json.error || `Request failed (${res.status})`)
+    throw new Error(json.message || json.error || (rawText ? `Server returned status ${res.status}: ${rawText.slice(0, 150)}` : `Request failed with status ${res.status}`))
   }
 
   return json.data !== undefined ? json.data : json

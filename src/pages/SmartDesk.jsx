@@ -264,10 +264,16 @@ export default function SmartDesk({ user, onLogout }) {
         headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: formData
       })
-      const data = await res.json()
+      const rawText = await res.text().catch(() => '')
+      let data = {}
+      try {
+        data = rawText ? JSON.parse(rawText) : {}
+      } catch (e) {
+        data = {}
+      }
       const resultObj = data.data !== undefined ? data.data : data
 
-      if (!res.ok) throw new Error(resultObj.message || resultObj.error || 'CSV import failed.')
+      if (!res.ok) throw new Error(resultObj.message || resultObj.error || (rawText ? `Server Error (${res.status}): ${rawText.slice(0, 150)}` : 'CSV import failed.'))
 
       const inserted = resultObj.inserted || 0
       alert(`Bulk Import Complete! Added ${inserted} quiz questions from CSV.`)
@@ -349,18 +355,25 @@ export default function SmartDesk({ user, onLogout }) {
       formData.append('file', csvFile)
 
       const token = localStorage.getItem('smartdesk_token') || ''
-      const valRes = await fetch('/api/employees/import/validate', {
+      const apiBase = import.meta.env.VITE_API_URL || '/api'
+      const valRes = await fetch(`${apiBase}/employees/import/validate`, {
         method: 'POST',
         headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: formData
       })
-      const valData = await valRes.json()
+      const valRawText = await valRes.text().catch(() => '')
+      let valData = {}
+      try {
+        valData = valRawText ? JSON.parse(valRawText) : {}
+      } catch (e) {
+        valData = {}
+      }
 
       const resultObj = valData.data !== undefined ? valData.data : valData
       const validRows = resultObj.valid_rows || resultObj.valid || []
 
       if (!valRes.ok || validRows.length === 0) {
-        throw new Error(resultObj.message || resultObj.error || 'No valid employee rows found in file.')
+        throw new Error(resultObj.message || resultObj.error || (valRawText ? `Server Error (${valRes.status}): ${valRawText.slice(0, 150)}` : 'No valid employee rows found in file.'))
       }
 
       const commitRes = await apiPost('/employees/import/commit', {
