@@ -55,9 +55,7 @@ export default function Login({ onLoginSuccess }) {
       >
         {/* Top Header */}
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <div style={{ width: 64, height: 64, borderRadius: 16, background: 'linear-gradient(135deg, #c5307b 0%, #9333ea 100%)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', marginBottom: 14, boxShadow: '0 8px 24px rgba(197, 48, 123, 0.3)' }}>
-            <Laptop size={32} />
-          </div>
+          <img src="https://smartdesk.mpcholdinggroup.com/static/media/MPC_Logos.a18c8f830b6cadd171cd.jpg" alt="MPC Logo" style={{ height: '48px', width: 'auto', objectFit: 'contain', marginBottom: 14 }} />
           <h1 style={{ fontSize: 24, fontWeight: 800, margin: 0, color: '#0f172a' }}>
             Smart Desk
           </h1>

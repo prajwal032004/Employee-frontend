@@ -37,6 +37,7 @@ export default function SmartDesk({ user, onLogout }) {
 
   // Mock Test Practice State for Employee
   const [mockModal, setMockModal] = useState(false)
+  const [proctoredMockMode, setProctoredMockMode] = useState(false)
   const [mockQuestions, setMockQuestions] = useState([])
   const [mockAnswers, setMockAnswers] = useState({})
   const [mockResult, setMockResult] = useState(null)
@@ -466,7 +467,7 @@ export default function SmartDesk({ user, onLogout }) {
     loadComments(courseId)
   }
 
-  // Launch Practice Mock Test (85% Video Gated)
+  // Launch Practice Mock Test (85% Video Gated) - Full Screen Proctored Simulation
   const openMockModal = async (assignment) => {
     const currentP = watchPercent[assignment.id] || (assignment.status === 'Completed' ? 100 : 0)
     if (currentP < 85 && assignment.status !== 'Completed' && assignment.status !== 'Passed') {
@@ -478,23 +479,19 @@ export default function SmartDesk({ user, onLogout }) {
     try {
       const res = await apiGet(`/training/mock-exam/${assignment.id}`)
       setMockQuestions(res.questions || [])
-      setMockModal(true)
+      setProctoredMockMode(true)
     } catch (err) {
       alert('Failed to load practice test questions: ' + err.message)
     }
   }
 
-  const handleMockSubmit = async () => {
+  const handleMockSubmit = async (answersSubmitted) => {
     if (!selectedAssignment) return
     setSubmittingMock(true)
     try {
-      const res = await apiPost(`/training/mock-exam/${selectedAssignment.id}/submit`, { answers: mockAnswers })
+      const payload = answersSubmitted || mockAnswers
+      const res = await apiPost(`/training/mock-exam/${selectedAssignment.id}/submit`, { answers: payload })
       setMockResult(res)
-      if (res.passed) {
-        alert(`🎉 Mock Test Passed! Score: ${res.score}%\nThe Actual Proctored Exam is now UNLOCKED!`)
-      } else {
-        alert(`⚠️ Score: ${res.score}% (Required pass mark: ${res.pass_mark}%).\nReview the correct answers below and try again to unlock the final exam.`)
-      }
       loadData()
     } catch (err) {
       alert('Mock test submission error: ' + err.message)
@@ -792,8 +789,35 @@ export default function SmartDesk({ user, onLogout }) {
         <ProctoredExamRoom
           course={selectedAssignment}
           questions={examQuestions}
+          isMock={false}
           onSubmit={handleExamSubmit}
           onClose={() => setProctoredMode(false)}
+        />
+      )}
+
+      {/* Practice Mock Exam Fullscreen Overlay */}
+      {proctoredMockMode && selectedAssignment && (
+        <ProctoredExamRoom
+          course={selectedAssignment}
+          questions={mockQuestions}
+          isMock={true}
+          mockResult={mockResult}
+          onSubmit={handleMockSubmit}
+          onClose={() => {
+            setProctoredMockMode(false)
+            setMockModal(false)
+            setMockResult(null)
+          }}
+          onProceedToFinal={() => {
+            setProctoredMockMode(false)
+            setMockModal(false)
+            setMockResult(null)
+            startExam({ ...selectedAssignment, mock_passed: true })
+          }}
+          onRetakeMock={() => {
+            setMockAnswers({})
+            setMockResult(null)
+          }}
         />
       )}
 
@@ -812,10 +836,8 @@ export default function SmartDesk({ user, onLogout }) {
           boxShadow: '0 2px 10px rgba(0,0,0,0.03)'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ width: 38, height: 38, borderRadius: 10, background: 'linear-gradient(135deg, #c5307b 0%, #9333ea 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff' }}>
-            <Laptop size={20} />
-          </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <img src="https://smartdesk.mpcholdinggroup.com/static/media/MPC_Logos.a18c8f830b6cadd171cd.jpg" alt="MPC Logo" style={{ height: '40px', width: 'auto', objectFit: 'contain' }} />
           <div>
             <strong style={{ fontSize: 18, color: '#0f172a', fontWeight: 800 }}>Smart Desk</strong>
             <span style={{ fontSize: 12, color: '#64748b', marginLeft: 8, fontWeight: 500 }}>

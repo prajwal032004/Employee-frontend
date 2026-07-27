@@ -1,7 +1,16 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { AlertTriangle, CheckCircle2, Clock, ShieldAlert, Maximize2, X, Lock, Play } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, ShieldAlert, Maximize2, X, Lock, Play, Award, Sparkles, RefreshCw, Check, AlertCircle } from 'lucide-react'
 
-export default function ProctoredExamRoom({ course, questions = [], onSubmit, onClose }) {
+export default function ProctoredExamRoom({
+  course,
+  questions = [],
+  isMock = false,
+  mockResult = null,
+  onSubmit,
+  onClose,
+  onProceedToFinal,
+  onRetakeMock
+}) {
   const [answers, setAnswers] = useState({})
   const [fullscreenViolations, setFullscreenViolations] = useState(0)
   const [tabSwitchViolations, setTabSwitchViolations] = useState(0)
@@ -17,10 +26,11 @@ export default function ProctoredExamRoom({ course, questions = [], onSubmit, on
   // 1. Enter Full Screen Mode
   const enterFullscreen = () => {
     try {
-      if (examContainerRef.current?.requestFullscreen) {
-        examContainerRef.current.requestFullscreen().catch(() => {})
-      } else if (document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().catch(() => {})
+      const el = examContainerRef.current || document.documentElement
+      if (el?.requestFullscreen) {
+        el.requestFullscreen().catch(() => {})
+      } else if (el?.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen().catch(() => {})
       }
     } catch (e) {}
   }
@@ -41,7 +51,7 @@ export default function ProctoredExamRoom({ course, questions = [], onSubmit, on
       const currentlyFS = !!(document.fullscreenElement || document.webkitFullscreenElement)
       setIsFullscreen(currentlyFS)
 
-      if (!currentlyFS) {
+      if (!currentlyFS && !mockResult) {
         // Pause exam timer & lock screen
         setIsExamPaused(true)
         setFullscreenViolations((prev) => {
@@ -49,13 +59,12 @@ export default function ProctoredExamRoom({ course, questions = [], onSubmit, on
           setWarningMsg(`⚠️ Fullscreen Warning (${nextCount}/${MAX_VIOLATIONS}): You exited full-screen mode! Exam is paused.`)
 
           if (nextCount >= MAX_VIOLATIONS) {
-            alert(`🚨 Exam Terminated: You exceeded the maximum allowed Full-Screen exit warnings (${MAX_VIOLATIONS}/${MAX_VIOLATIONS}).`)
+            alert(`🚨 ${isMock ? 'Mock Exam' : 'Exam'} Terminated: Exceeded maximum allowed Full-Screen exit warnings (${MAX_VIOLATIONS}/${MAX_VIOLATIONS}).`)
             handleSubmitFinal(nextCount, tabSwitchViolations)
           }
           return nextCount
         })
-      } else {
-        // Resumed full screen
+      } else if (currentlyFS) {
         setIsExamPaused(false)
         setWarningMsg('')
       }
@@ -68,10 +77,12 @@ export default function ProctoredExamRoom({ course, questions = [], onSubmit, on
       document.removeEventListener('fullscreenchange', handleFSChange)
       document.removeEventListener('webkitfullscreenchange', handleFSChange)
     }
-  }, [tabSwitchViolations, handleSubmitFinal])
+  }, [tabSwitchViolations, handleSubmitFinal, mockResult, isMock])
 
   // 3. Tab Switch & Blur Detector (10 Warnings Limit)
   useEffect(() => {
+    if (mockResult) return
+
     const handleVisibilityChange = () => {
       if (document.hidden) {
         setTabSwitchViolations((prev) => {
@@ -79,7 +90,7 @@ export default function ProctoredExamRoom({ course, questions = [], onSubmit, on
           setWarningMsg(`🚨 Anti-Cheating Warning (${nextCount}/${MAX_VIOLATIONS}): Tab switching or window minimization detected!`)
 
           if (nextCount >= MAX_VIOLATIONS) {
-            alert(`🚨 Exam Terminated: You exceeded the maximum allowed Tab Switching warnings (${MAX_VIOLATIONS}/${MAX_VIOLATIONS}).`)
+            alert(`🚨 ${isMock ? 'Mock Exam' : 'Exam'} Terminated: Exceeded maximum allowed Tab Switching warnings (${MAX_VIOLATIONS}/${MAX_VIOLATIONS}).`)
             handleSubmitFinal(fullscreenViolations, nextCount)
           }
           return nextCount
@@ -88,13 +99,13 @@ export default function ProctoredExamRoom({ course, questions = [], onSubmit, on
     }
 
     const handleWindowBlur = () => {
-      if (!document.hidden && !isExamPaused) {
+      if (!document.hidden && !isExamPaused && !mockResult) {
         setTabSwitchViolations((prev) => {
           const nextCount = prev + 1
           setWarningMsg(`🚨 Anti-Cheating Warning (${nextCount}/${MAX_VIOLATIONS}): Browser window focus lost!`)
 
           if (nextCount >= MAX_VIOLATIONS) {
-            alert(`🚨 Exam Terminated: You exceeded the maximum allowed Tab Switching warnings (${MAX_VIOLATIONS}/${MAX_VIOLATIONS}).`)
+            alert(`🚨 ${isMock ? 'Mock Exam' : 'Exam'} Terminated: Exceeded maximum allowed Tab Switching warnings (${MAX_VIOLATIONS}/${MAX_VIOLATIONS}).`)
             handleSubmitFinal(fullscreenViolations, nextCount)
           }
           return nextCount
@@ -109,14 +120,14 @@ export default function ProctoredExamRoom({ course, questions = [], onSubmit, on
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       window.removeEventListener('blur', handleWindowBlur)
     }
-  }, [isExamPaused, fullscreenViolations, handleSubmitFinal])
+  }, [isExamPaused, fullscreenViolations, handleSubmitFinal, mockResult, isMock])
 
-  // 4. Countdown Timer (Pauses when isExamPaused is true)
+  // 4. Countdown Timer (Pauses when isExamPaused is true or when mockResult shown)
   useEffect(() => {
-    if (isExamPaused) return // Freeze timer when paused!
+    if (isExamPaused || mockResult) return
 
     if (timeLeft <= 0) {
-      alert('⏰ Time expired! Submitting your exam automatically...')
+      alert('⏰ Time expired! Submitting your answers automatically...')
       handleSubmitFinal()
       return
     }
@@ -126,7 +137,7 @@ export default function ProctoredExamRoom({ course, questions = [], onSubmit, on
     }, 1000)
 
     return () => clearInterval(timer)
-  }, [timeLeft, isExamPaused, handleSubmitFinal])
+  }, [timeLeft, isExamPaused, mockResult, handleSubmitFinal])
 
   // 5. Disable Copy, Paste & Right Click
   useEffect(() => {
@@ -169,15 +180,17 @@ export default function ProctoredExamRoom({ course, questions = [], onSubmit, on
       }}
     >
       {/* Fullscreen Pause Lock Overlay */}
-      {isExamPaused && (
+      {isExamPaused && !mockResult && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.96)', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, backdropFilter: 'blur(8px)' }}>
           <div style={{ background: '#1e293b', border: '2px solid #ef4444', borderRadius: 16, padding: '36px 28px', maxWidth: 520, width: '100%', textAlign: 'center', boxShadow: '0 20px 40px rgba(0,0,0,0.6)' }}>
             <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#450a0a', color: '#ef4444', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
               <Lock size={32} />
             </div>
-            <h2 style={{ fontSize: 22, fontWeight: 800, color: '#f8fafc', margin: '0 0 8px 0' }}>Exam Paused — Full-Screen Exited</h2>
+            <h2 style={{ fontSize: 22, fontWeight: 800, color: '#f8fafc', margin: '0 0 8px 0' }}>
+              {isMock ? 'Practice Exam Paused' : 'Exam Paused'} — Full-Screen Exited
+            </h2>
             <p style={{ fontSize: 13.5, color: '#94a3b8', lineHeight: 1.5, marginBottom: 20 }}>
-              The exam timer and questions are <strong>paused</strong>. To protect exam integrity, you must re-enter full-screen mode to resume your test.
+              The test timer and questions are <strong>paused</strong>. To protect exam integrity and experience true proctored conditions, you must re-enter full-screen mode to resume.
             </p>
 
             <div style={{ background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 10, padding: '12px 16px', color: '#fca5a5', fontSize: 13, fontWeight: 700, marginBottom: 24 }}>
@@ -204,7 +217,7 @@ export default function ProctoredExamRoom({ course, questions = [], onSubmit, on
               }}
             >
               <Maximize2 size={18} />
-              <span>Re-enter Full Screen & Resume Exam</span>
+              <span>Re-enter Full Screen & Resume Test</span>
             </button>
           </div>
         </div>
@@ -214,22 +227,29 @@ export default function ProctoredExamRoom({ course, questions = [], onSubmit, on
       <header
         style={{
           padding: '16px 32px',
-          background: '#1e293b',
-          borderBottom: '1px solid #334155',
+          background: isMock ? 'linear-gradient(90deg, #1e1b4b 0%, #1e293b 100%)' : '#1e293b',
+          borderBottom: `1px solid ${isMock ? '#4338ca' : '#334155'}`,
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center'
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ width: 36, height: 36, borderRadius: 10, background: '#be185d', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff' }}>
-            <Lock size={20} />
+          <div style={{ width: 38, height: 38, borderRadius: 10, background: isMock ? '#4f46e5' : '#be185d', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff' }}>
+            {isMock ? <Sparkles size={22} /> : <Lock size={20} />}
           </div>
           <div>
-            <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>
-              Proctored Exam Room — {course?.course_title || course?.title || 'Assessment'}
-            </h2>
-            <div style={{ fontSize: 12, color: '#94a3b8' }}>Secured Environment • Anti-Cheating Active</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0, color: '#f8fafc' }}>
+                {course?.course_title || course?.title || 'Assessment'}
+              </h2>
+              <span style={{ fontSize: 11, fontWeight: 800, color: isMock ? '#a5b4fc' : '#f472b6', background: isMock ? '#312e81' : '#831843', padding: '2px 8px', borderRadius: 12, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                {isMock ? 'PRACTICE MOCK EXAM — FULL SCREEN PROCTORED SIMULATION' : 'OFFICIAL PROCTORED EXAM'}
+              </span>
+            </div>
+            <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>
+              {isMock ? 'Full Proctored Experience Exposure • Real-Time Lockdown & Timer Active' : 'Secured Environment • Anti-Cheating Active'}
+            </div>
           </div>
         </div>
 
@@ -258,14 +278,14 @@ export default function ProctoredExamRoom({ course, questions = [], onSubmit, on
             </button>
           )}
 
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 4 }}>
             <X size={22} />
           </button>
         </div>
       </header>
 
       {/* Warning Banner */}
-      {warningMsg && (
+      {warningMsg && !mockResult && (
         <div style={{ background: '#7f1d1d', color: '#fecaca', padding: '10px 32px', fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #991b1b' }}>
           <span>{warningMsg}</span>
           <button onClick={() => setWarningMsg('')} style={{ background: 'none', border: 'none', color: '#fecaca', cursor: 'pointer', fontSize: 12 }}>
@@ -274,46 +294,185 @@ export default function ProctoredExamRoom({ course, questions = [], onSubmit, on
         </div>
       )}
 
-      {/* Questions Section */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '32px', maxWidth: 900, margin: '0 auto', width: '100%' }}>
+      {/* Main Content Area */}
+      <div style={{ flex: 1, overflowY: 'auto', padding: '32px', maxWidth: 940, margin: '0 auto', width: '100%' }}>
+        {/* Mock Exam Result Card Banner inside Fullscreen */}
+        {isMock && mockResult && (
+          <div style={{
+            background: mockResult.passed ? 'linear-gradient(135deg, #064e3b 0%, #022c22 100%)' : 'linear-gradient(135deg, #450a0a 0%, #1e1b4b 100%)',
+            border: `2px solid ${mockResult.passed ? '#10b981' : '#f43f5e'}`,
+            borderRadius: 16,
+            padding: 28,
+            marginBottom: 28,
+            boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 16
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                <div style={{ width: 56, height: 56, borderRadius: '50%', background: mockResult.passed ? '#065f46' : '#881337', color: mockResult.passed ? '#34d399' : '#fb7185', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  {mockResult.passed ? <CheckCircle2 size={36} /> : <AlertCircle size={36} />}
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: '#ffffff' }}>
+                    {mockResult.passed ? '🎉 Practice Mock Test Passed!' : '⚠️ Practice Mock Test Not Passed'}
+                  </h3>
+                  <div style={{ fontSize: 14, color: mockResult.passed ? '#a7f3d0' : '#fecdd3', marginTop: 4 }}>
+                    Your Score: <strong style={{ fontSize: 16, color: '#ffffff' }}>{mockResult.score}%</strong> (Required Pass Mark: {mockResult.pass_mark || 70}%)
+                  </div>
+                </div>
+              </div>
+
+              {mockResult.passed ? (
+                <button
+                  onClick={onProceedToFinal}
+                  style={{
+                    background: 'linear-gradient(135deg, #c5307b 0%, #9333ea 100%)',
+                    color: '#ffffff',
+                    border: 'none',
+                    padding: '14px 28px',
+                    borderRadius: 12,
+                    fontSize: 15,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    boxShadow: '0 6px 20px rgba(197,48,123,0.5)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 10
+                  }}
+                >
+                  <Play size={18} />
+                  <span>Proceed to Final Proctored Exam</span>
+                </button>
+              ) : (
+                <button
+                  onClick={onRetakeMock}
+                  style={{
+                    background: '#334155',
+                    color: '#ffffff',
+                    border: '1px solid #475569',
+                    padding: '12px 24px',
+                    borderRadius: 10,
+                    fontSize: 14,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8
+                  }}
+                >
+                  <RefreshCw size={16} />
+                  <span>Retake Practice Mock Test</span>
+                </button>
+              )}
+            </div>
+
+            <div style={{ fontSize: 13, color: '#94a3b8', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 14 }}>
+              💡 <strong>Answer Key & Explanation:</strong> Review your choices below to see which questions were answered correctly vs. missed before taking your final assessment.
+            </div>
+          </div>
+        )}
+
+        {/* Questions Cards */}
         {questions.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 60, color: '#94a3b8' }}>
-            No test questions configured for this course. Click submit below to record completion.
+            No questions loaded for this assessment.
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
             {questions.map((q, idx) => {
               const qText = q.question_text || q.question
-              const optionsList = [
-                { key: 'A', text: q.option_a || (Array.isArray(q.options) ? q.options[0] : null) },
-                { key: 'B', text: q.option_b || (Array.isArray(q.options) ? q.options[1] : null) },
-                { key: 'C', text: q.option_c || (Array.isArray(q.options) ? q.options[2] : null) },
-                { key: 'D', text: q.option_d || (Array.isArray(q.options) ? q.options[3] : null) }
+              const qIdStr = String(q.id)
+
+              // Build options list
+              const rawOpts = [
+                { key: 'A', index: 0, text: q.option_a || (Array.isArray(q.options) ? q.options[0] : null) },
+                { key: 'B', index: 1, text: q.option_b || (Array.isArray(q.options) ? q.options[1] : null) },
+                { key: 'C', index: 2, text: q.option_c || (Array.isArray(q.options) ? q.options[2] : null) },
+                { key: 'D', index: 3, text: q.option_d || (Array.isArray(q.options) ? q.options[3] : null) }
               ].filter(opt => opt.text)
 
+              const userAns = answers[q.id]
+              const correctOpt = mockResult?.correct_answers?.[qIdStr]
+
               return (
-                <div key={q.id || idx} style={{ background: '#1e293b', border: '1px solid #334155', padding: 24, borderRadius: 14 }}>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: '#f8fafc', marginBottom: 14 }}>
-                    {idx + 1}. {qText}
+                <div
+                  key={q.id || idx}
+                  style={{
+                    background: '#1e293b',
+                    border: '1px solid #334155',
+                    padding: 24,
+                    borderRadius: 14,
+                    boxShadow: '0 4px 12px rgba(0,0,0,0.2)'
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16, gap: 12 }}>
+                    <div style={{ fontSize: 16, fontWeight: 700, color: '#f8fafc', lineHeight: 1.4 }}>
+                      {idx + 1}. {qText}
+                    </div>
+
+                    {/* Mock Result Badge per Question */}
+                    {isMock && mockResult && (
+                      <div>
+                        {String(userAns) === String(correctOpt) || (userAns === 'A' && correctOpt === 0) || (userAns === 'B' && correctOpt === 1) || (userAns === 'C' && correctOpt === 2) || (userAns === 'D' && correctOpt === 3) ? (
+                          <span style={{ background: '#065f46', color: '#34d399', padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <Check size={14} /> Correct
+                          </span>
+                        ) : (
+                          <span style={{ background: '#881337', color: '#f472b6', padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <X size={14} /> Incorrect
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {optionsList.map((opt) => {
-                      const isSelected = answers[q.id] === opt.key
+                    {rawOpts.map((opt) => {
+                      const isSelected = userAns === opt.key || userAns === opt.index || userAns === String(opt.index)
+                      const isCorrect = mockResult && (String(correctOpt) === opt.key || Number(correctOpt) === opt.index)
+
+                      let bg = '#0f172a'
+                      let border = '#334155'
+                      let textColor = '#cbd5e1'
+
+                      if (isSelected) {
+                        bg = '#3b0764'
+                        border = '#c5307b'
+                        textColor = '#fbcfe8'
+                      }
+
+                      if (isMock && mockResult) {
+                        if (isCorrect) {
+                          bg = '#064e3b'
+                          border = '#10b981'
+                          textColor = '#a7f3d0'
+                        } else if (isSelected && !isCorrect) {
+                          bg = '#7f1d1d'
+                          border = '#ef4444'
+                          textColor = '#fca5a5'
+                        }
+                      }
+
                       return (
                         <label
                           key={opt.key}
-                          onClick={() => setAnswers({ ...answers, [q.id]: opt.key })}
+                          onClick={() => {
+                            if (!mockResult) {
+                              setAnswers({ ...answers, [q.id]: opt.key })
+                            }
+                          }}
                           style={{
                             display: 'flex',
                             alignItems: 'center',
                             gap: 12,
-                            padding: '12px 16px',
-                            borderRadius: 8,
-                            background: isSelected ? '#3b0764' : '#0f172a',
-                            border: `1px solid ${isSelected ? '#c5307b' : '#334155'}`,
-                            cursor: 'pointer',
-                            color: isSelected ? '#fbcfe8' : '#cbd5e1',
+                            padding: '14px 18px',
+                            borderRadius: 10,
+                            background: bg,
+                            border: `1.5px solid ${border}`,
+                            cursor: mockResult ? 'default' : 'pointer',
+                            color: textColor,
                             fontSize: 14,
                             transition: 'all 0.15s ease'
                           }}
@@ -324,9 +483,16 @@ export default function ProctoredExamRoom({ course, questions = [], onSubmit, on
                             value={opt.key}
                             checked={isSelected}
                             onChange={() => {}}
+                            disabled={!!mockResult}
                             style={{ accentColor: '#c5307b' }}
                           />
-                          <strong style={{ color: '#ffffff' }}>{opt.key}:</strong> {opt.text}
+                          <strong style={{ color: '#ffffff', minWidth: 20 }}>{opt.key}:</strong>
+                          <span style={{ flex: 1 }}>{opt.text}</span>
+                          {isMock && mockResult && isCorrect && (
+                            <span style={{ fontSize: 11.5, fontWeight: 800, color: '#34d399', background: 'rgba(52,211,153,0.15)', padding: '2px 8px', borderRadius: 6 }}>
+                              Correct Option
+                            </span>
+                          )}
                         </label>
                       )
                     })}
@@ -337,25 +503,31 @@ export default function ProctoredExamRoom({ course, questions = [], onSubmit, on
           </div>
         )}
 
-        <div style={{ marginTop: 36, textAlign: 'center', marginBottom: 40 }}>
-          <button
-            onClick={() => handleSubmitFinal()}
-            disabled={submitting}
-            style={{
-              background: 'linear-gradient(135deg, #c5307b 0%, #9333ea 100%)',
-              color: '#ffffff',
-              border: 'none',
-              padding: '14px 40px',
-              borderRadius: 12,
-              fontSize: 16,
-              fontWeight: 800,
-              cursor: 'pointer',
-              boxShadow: '0 8px 24px rgba(197,48,123,0.4)',
-            }}
-          >
-            {submitting ? 'Submitting Answers...' : 'Submit Proctored Exam'}
-          </button>
-        </div>
+        {/* Bottom Action Footer */}
+        {!mockResult && (
+          <div style={{ marginTop: 36, textAlign: 'center', marginBottom: 40 }}>
+            <button
+              onClick={() => handleSubmitFinal()}
+              disabled={submitting}
+              style={{
+                background: 'linear-gradient(135deg, #c5307b 0%, #9333ea 100%)',
+                color: '#ffffff',
+                border: 'none',
+                padding: '16px 48px',
+                borderRadius: 14,
+                fontSize: 16,
+                fontWeight: 800,
+                cursor: 'pointer',
+                boxShadow: '0 8px 24px rgba(197,48,123,0.5)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 10
+              }}
+            >
+              {submitting ? 'Submitting Test Answers...' : isMock ? 'Submit Practice Mock Test' : 'Submit Final Proctored Exam'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )
