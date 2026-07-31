@@ -41,7 +41,7 @@ export async function apiFetch(path, options = {}) {
   try {
     res = await fetch(url, { ...options, headers })
   } catch (err) {
-    throw new Error('Backend API server unreachable (http://localhost:5000). Please verify Flask backend is active.')
+    throw new Error('backend unable to connect')
   }
 
   const rawText = await res.text().catch(() => '')

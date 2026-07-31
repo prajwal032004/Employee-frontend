@@ -1,18 +1,16 @@
 import { useState, useEffect } from 'react'
 import Login from './pages/Login'
 import SmartDesk from './pages/SmartDesk'
-import { getUser, getToken } from './api/client'
+import { logout } from './api/client'
 
 export default function App() {
   const [user, setUserState] = useState(null)
   const [checking, setChecking] = useState(true)
 
   useEffect(() => {
-    const token = getToken()
-    const u = getUser()
-    if (token && u) {
-      setUserState(u)
-    }
+    // Ensure login page opens first at any cost on initial page load
+    logout()
+    setUserState(null)
     setChecking(false)
   }, [])
 
@@ -28,5 +26,13 @@ export default function App() {
     return <Login onLoginSuccess={(u) => setUserState(u)} />
   }
 
-  return <SmartDesk user={user} onLogout={() => setUserState(null)} />
+  return (
+    <SmartDesk
+      user={user}
+      onLogout={() => {
+        logout()
+        setUserState(null)
+      }}
+    />
+  )
 }
